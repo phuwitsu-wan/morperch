@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ใบไม้หมอ</title>
+<meta name="theme-color" content="#fbfaf6">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+Thai:wght@300;400;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+
+<section id="home">
+  <h1>ใบไม้หมอ</h1>
+  <svg class="plant" viewBox="0 0 220 230" aria-hidden="true">
+    <path d="M110 205C113 170 104 140 110 104c3-22 1-42 4-66"/>
+    <path d="M109 150C76 158 40 140 30 104c36-6 70 12 79 46zM30 104c28 14 52 28 79 46"/>
+    <path d="M54 119l4 15M73 130l2 17M57 119l17-2M79 132l17-4"/>
+    <path d="M110 118c30 2 66-18 74-58-38-2-70 20-74 58zM110 118c22-20 46-38 74-58"/>
+    <path d="M131 101l-1-18M149 86l0-17M133 101l19 1M151 86l17-2"/>
+    <path d="M113 70C96 68 80 52 82 30c22 4 34 18 31 40zM113 70L82 30"/>
+    <path d="M114 38c2-14 12-22 24-22-1 14-10 22-24 22z"/>
+    <path d="M62 208c30-6 64 3 98-3M84 218c18-3 34 1 52-2"/>
+  </svg>
+  <label for="crop">พืชอะไร (ไม่รู้ก็เว้นได้)</label>
+  <input id="crop" maxlength="60" placeholder="พริก มะม่วง ข้าว" autocomplete="off">
+  <label class="btn primary">ถ่ายภาพ<input id="camera" type="file" accept="image/*" capture="environment" hidden></label>
+  <label class="btn">เลือกจากคลังภาพ<input id="gallery" type="file" accept="image/*" hidden></label>
+  <button class="link" id="to-history">ที่เคยตรวจ</button>
+  <p class="note">ภาพจะถูกส่งให้ Google Gemini ช่วยดู แพ็กเกจฟรีอาจนำภาพไปปรับปรุงบริการและอาจมีคนตรวจดู อย่าถ่ายติดใบหน้าหรือเอกสาร</p>
+</section>
+
+<section id="preview" hidden>
+  <img id="photo" alt="ภาพที่จะตรวจ">
+  <p id="status" role="status"></p>
+  <button class="btn primary" id="check">ตรวจภาพนี้</button>
+  <button class="link back">กลับหน้าแรก</button>
+</section>
+
+<section id="result" hidden>
+  <img id="result-photo" alt="ภาพที่ตรวจ">
+  <article id="report"></article>
+  <div id="more" hidden>
+    <label for="answers">ตอบคำถามด้านบน</label>
+    <textarea id="answers" rows="3" maxlength="500"></textarea>
+    <button class="btn" id="again">ตรวจอีกครั้ง</button>
+  </div>
+  <button class="link back">กลับหน้าแรก</button>
+</section>
+
+<section id="history" hidden>
+  <h2>ที่เคยตรวจ</h2>
+  <ul id="list"></ul>
+  <button class="link back">กลับหน้าแรก</button>
+</section>
+
+</main>
+<script src="app.js" type="module"></script>
+</body>
+</html>
