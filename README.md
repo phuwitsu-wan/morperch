@@ -19,6 +19,11 @@
 - Cloudflare: สมัครที่ https://dash.cloudflare.com แล้วทำตามหน้า Workers AI → REST API
   (https://developers.cloudflare.com/workers-ai/get-started/rest-api/) เพื่อรับ Account ID และสร้าง API token ที่มีสิทธิ์ Workers AI
 
+Cloudflare ใช้ 2 ค่าที่ต่างกัน ห้ามใส่สลับช่อง:
+- CLOUDFLARE_ACCOUNT_ID คือรหัส 32 ตัว ใช้เลข 0-9 และตัวอักษร a-f เท่านั้น
+- CLOUDFLARE_API_TOKEN คือ token ยาวกว่าและมีตัวอักษรอื่นปน
+ถ้าค่า Account ID ผิดรูปแบบ แอปจะไม่เรียก Cloudflare และบอกในท้ายหน้าผลลัพธ์
+
 ## วิธีสรุปผล
 - ผลจะเป็น "มั่นใจสูง" เมื่อมี AI อย่างน้อย 2 ตัวตอบหมวดเดียวกัน และอย่างน้อย 2 ตัวมั่นใจสูง
 - แสดงชื่อสารและอัตราเฉพาะเมื่อมั่นใจสูง และ AI อย่างน้อย 2 ตัวระบุโรคเดียวกันที่อยู่ในรายการ lib/chemicals.mjs

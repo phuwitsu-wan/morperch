@@ -56,6 +56,7 @@ let ipn = 0;
 const post = (body, ip = `10.0.0.${++ipn}`) => new Request('http://x/api/diagnose', { method: 'POST', headers: { 'x-forwarded-for': ip }, body: JSON.stringify(body) });
 const geminiReply = (o) => Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(o) }] } }] });
 const chatReply = (o) => Response.json({ choices: [{ message: { content: '<think>…</think>```json\n' + JSON.stringify(o) + '\n```' } }] });
+const ACCT = 'ab'.repeat(16);
 const ENV = ['GEMINI_API_KEY', 'GROQ_API_KEY', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'];
 
 function setup(env, route) {
@@ -65,7 +66,7 @@ function setup(env, route) {
   globalThis.fetch = async (url, init) => { seen.push({ url: String(url), init }); return route(String(url)); };
   return seen;
 }
-const ALL = { GEMINI_API_KEY: 'g', GROQ_API_KEY: 'q', CLOUDFLARE_API_TOKEN: 'c', CLOUDFLARE_ACCOUNT_ID: 'acct1' };
+const ALL = { GEMINI_API_KEY: 'g', GROQ_API_KEY: 'q', CLOUDFLARE_API_TOKEN: 'c', CLOUDFLARE_ACCOUNT_ID: ACCT };
 const real = globalThis.fetch;
 test.afterEach(() => { globalThis.fetch = real; });
 
@@ -79,7 +80,7 @@ test('API: ผู้ช่วย 3 ตัวตอบตรงกัน', async 
   assert.ok(j.chemical);
   assert.equal(seen.length, 3);
   const cf = seen.find((s) => s.url.includes('cloudflare'));
-  assert.match(cf.url, /accounts\/acct1\/ai\/v1\/chat\/completions$/);
+  assert.ok(cf.url.endsWith(`accounts/${ACCT}/ai/v1/chat/completions`));
   assert.equal(cf.init.headers.authorization, 'Bearer c');
   assert.match(JSON.parse(cf.init.body).messages[0].content[1].image_url.url, /^data:image\/jpeg;base64,/);
   assert.equal(seen.find((s) => s.url.includes('googleapis')).init.headers['x-goog-api-key'], 'g');
@@ -126,7 +127,7 @@ test('API: จำกัด 10 ครั้งต่อนาทีต่อ IP �
 });
 
 test('API: โมเดลแรกไม่พบ (404) ลองโมเดลถัดไปเอง และไม่ลองซ้ำเมื่อคีย์ผิด', async () => {
-  const seen = setup({ GEMINI_API_KEY: ' g ', CLOUDFLARE_API_TOKEN: 'c', CLOUDFLARE_ACCOUNT_ID: 'a' }, (u) => {
+  const seen = setup({ GEMINI_API_KEY: ' g ', CLOUDFLARE_API_TOKEN: 'c', CLOUDFLARE_ACCOUNT_ID: ACCT }, (u) => {
     if (u.includes('3.5-flash-lite')) return new Response('{"error":"not found"}', { status: 404 });
     return u.includes('googleapis') ? geminiReply(A) : new Response('bad key', { status: 403 });
   });
@@ -135,15 +136,41 @@ test('API: โมเดลแรกไม่พบ (404) ลองโมเด�
   assert.deepEqual(seen.filter((s) => s.url.includes('googleapis')).map((s) => s.url.match(/models\/([^:]+):/)[1]), ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']);
   assert.equal(seen.find((s) => s.url.includes('googleapis')).init.headers['x-goog-api-key'], 'g');
   assert.equal(seen.filter((s) => s.url.includes('cloudflare')).length, 1);
-  assert.equal(j.agreement.failed[0], 'cloudflare 403: bad key');
+  assert.equal(j.agreement.failed[0], 'cloudflare 403 (คีย์หรือสิทธิ์ไม่ถูกต้อง)');
 });
 
 test('API: Cloudflare ลองโมเดลสำรองเมื่อได้ 400 หรือ 404', async () => {
-  const seen = setup({ CLOUDFLARE_API_TOKEN: 'c', CLOUDFLARE_ACCOUNT_ID: 'a' }, (u) => {
+  const seen = setup({ CLOUDFLARE_API_TOKEN: 'c', CLOUDFLARE_ACCOUNT_ID: ACCT }, (u) => {
     const n = seen.length;
     return n < 3 ? new Response('no model', { status: n === 1 ? 404 : 400 }) : chatReply(A);
   });
   const j = await (await mod.fetch(post({ image: img }))).json();
   assert.equal(j.agreement.answered, 1);
   assert.deepEqual(seen.map((s) => JSON.parse(s.init.body).model), ['@cf/meta/llama-4-scout-17b-16e-instruct', '@cf/google/gemma-4-26b-a4b-it', '@cf/meta/llama-3.2-11b-vision-instruct']);
+});
+
+test('API: Account ID ผิดรูปแบบ (ใส่ token ผิดช่อง) ไม่เรียก Cloudflare และไม่เผยค่า', async () => {
+  const tok = 'cfk_' + 'X9'.repeat(16);
+  const seen = setup({ GROQ_API_KEY: 'q', CLOUDFLARE_API_TOKEN: ACCT, CLOUDFLARE_ACCOUNT_ID: tok }, () => chatReply(A));
+  const j = await (await mod.fetch(post({ image: img }))).json();
+  assert.equal(j.agreement.answered, 1);
+  assert.equal(seen.some((s) => s.url.includes('cloudflare')), false);
+  assert.match(j.agreement.failed[0], /^cloudflare ตั้งค่าผิด: CLOUDFLARE_ACCOUNT_ID/);
+  assert.equal(JSON.stringify(j).includes(tok), false);
+});
+
+test('API: ข้อความผิดพลาดจากบริการที่มีคีย์ปนมา ถูกปิดบังก่อนส่งให้ผู้ใช้', async () => {
+  setup({ GROQ_API_KEY: 'gsk_secretsecret12345' }, () => new Response('bad key gsk_secretsecret12345 given', { status: 418 }));
+  const r = await mod.fetch(post({ image: img }));
+  const text = await r.text();
+  assert.equal(r.status, 502);
+  assert.equal(text.includes('secretsecret'), false);
+  assert.match(text, /groq 418: bad key \*\*\* given/);
+});
+
+test('API: Gemini 503 (คนใช้มาก) ข้ามไปโมเดลถัดไป', async () => {
+  const seen = setup({ GEMINI_API_KEY: 'gkeygkeygkey' }, () => (seen.length === 1 ? new Response('{"error":{"code":503}}', { status: 503 }) : geminiReply(A)));
+  const j = await (await mod.fetch(post({ image: img }))).json();
+  assert.equal(j.agreement.answered, 1);
+  assert.deepEqual(seen.map((s) => s.url.match(/models\/([^:]+):/)[1]), ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']);
 });
