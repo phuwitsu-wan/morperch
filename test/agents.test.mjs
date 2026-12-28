@@ -90,6 +90,7 @@ test('API: ตัวหนึ่งล้ม อีกสองตัวยั�
   const j = await (await mod.fetch(post({ image: img }))).json();
   assert.equal(j.agreement.answered, 2);
   assert.equal(j.agreement.attempted, 3);
+  assert.deepEqual(j.agreement.failed, ['groq 500']);
 });
 
 test('API: ตั้งคีย์ตัวเดียวก็ใช้ได้ แต่ไม่เกินปานกลาง', async () => {

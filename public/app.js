@@ -104,6 +104,7 @@ function render({ thumb: pic, data }, fresh) {
       box.append(el('p', 'ยังไม่มีรายการสารที่ยืนยันได้สำหรับผลนี้ ปรึกษาสำนักงานเกษตรอำเภอก่อนใช้สาร'));
     }
     r.append(box, el('p', 'ผลเบื้องต้นจาก AI อาจผิดได้', 'note'));
+    if (ag?.failed?.length) r.append(el('p', `AI ที่ตอบไม่ได้: ${ag.failed.join(', ')}`, 'note'));
   }
   $('answers').value = '';
   $('more').hidden = !(fresh && data.questions?.length);

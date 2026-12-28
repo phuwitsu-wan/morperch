@@ -32,6 +32,7 @@ async function handle(req) {
     return fail(502, `ระบบตรวจภาพขัดข้อง (${failed.map((e) => `${e.id} ${e.status}`).join(', ')})`);
   }
   const { merged, agreement } = combine(ok, providers.length);
+  agreement.failed = failed.map((e) => `${e.id} ${e.status}`);
   return Response.json(finalize(merged, checked.value.crop, agreement));
 }
 
