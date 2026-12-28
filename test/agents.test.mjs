@@ -90,7 +90,7 @@ test('API: ตัวหนึ่งล้ม อีกสองตัวยั�
   const j = await (await mod.fetch(post({ image: img }))).json();
   assert.equal(j.agreement.answered, 2);
   assert.equal(j.agreement.attempted, 3);
-  assert.deepEqual(j.agreement.failed, ['groq 500']);
+  assert.deepEqual(j.agreement.failed, ['groq 500: x']);
 });
 
 test('API: ตั้งคีย์ตัวเดียวก็ใช้ได้ แต่ไม่เกินปานกลาง', async () => {
@@ -123,4 +123,27 @@ test('API: จำกัด 10 ครั้งต่อนาทีต่อ IP �
   assert.equal((await mod.fetch(post({ image: img }, '8.8.8.8'))).status, 200);
   assert.equal((await mod.fetch(new Request('http://x/api/diagnose'))).status, 405);
   assert.equal((await mod.fetch(post({ image: { mime: 'text/html', data: 'aa' } }))).status, 400);
+});
+
+test('API: โมเดลแรกไม่พบ (404) ลองโมเดลถัดไปเอง และไม่ลองซ้ำเมื่อคีย์ผิด', async () => {
+  const seen = setup({ GEMINI_API_KEY: ' g ', CLOUDFLARE_API_TOKEN: 'c', CLOUDFLARE_ACCOUNT_ID: 'a' }, (u) => {
+    if (u.includes('3.5-flash-lite')) return new Response('{"error":"not found"}', { status: 404 });
+    return u.includes('googleapis') ? geminiReply(A) : new Response('bad key', { status: 403 });
+  });
+  const j = await (await mod.fetch(post({ image: img }))).json();
+  assert.equal(j.agreement.answered, 1);
+  assert.deepEqual(seen.filter((s) => s.url.includes('googleapis')).map((s) => s.url.match(/models\/([^:]+):/)[1]), ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']);
+  assert.equal(seen.find((s) => s.url.includes('googleapis')).init.headers['x-goog-api-key'], 'g');
+  assert.equal(seen.filter((s) => s.url.includes('cloudflare')).length, 1);
+  assert.equal(j.agreement.failed[0], 'cloudflare 403: bad key');
+});
+
+test('API: Cloudflare ลองโมเดลสำรองเมื่อได้ 400 หรือ 404', async () => {
+  const seen = setup({ CLOUDFLARE_API_TOKEN: 'c', CLOUDFLARE_ACCOUNT_ID: 'a' }, (u) => {
+    const n = seen.length;
+    return n < 3 ? new Response('no model', { status: n === 1 ? 404 : 400 }) : chatReply(A);
+  });
+  const j = await (await mod.fetch(post({ image: img }))).json();
+  assert.equal(j.agreement.answered, 1);
+  assert.deepEqual(seen.map((s) => JSON.parse(s.init.body).model), ['@cf/meta/llama-4-scout-17b-16e-instruct', '@cf/google/gemma-4-26b-a4b-it', '@cf/meta/llama-3.2-11b-vision-instruct']);
 });

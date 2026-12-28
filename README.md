@@ -5,11 +5,13 @@
 ## AI 3 ตัว (ตั้งคีย์ได้ 1–3 ตัว ตัวที่ไม่ตั้งจะถูกข้าม)
 | ตัวที่ | บริการ | ตัวแปรที่ต้องใส่ | โมเดลเริ่มต้น (เปลี่ยนได้) |
 |---|---|---|---|
-| 1 | Google Gemini | GEMINI_API_KEY | gemini-2.5-flash (GEMINI_MODEL) |
+| 1 | Google Gemini | GEMINI_API_KEY | ลองตามลำดับ gemini-3.5-flash-lite, gemini-3.1-flash-lite, gemini-3.8-flash (กำหนดเองด้วย GEMINI_MODEL) |
 | 2 | Groq | GROQ_API_KEY | qwen/qwen3.8-27b (GROQ_MODEL) |
-| 3 | Cloudflare Workers AI | CLOUDFLARE_API_TOKEN และ CLOUDFLARE_ACCOUNT_ID | @cf/google/gemma-4-26b-a4b-it (CLOUDFLARE_MODEL) |
+| 3 | Cloudflare Workers AI | CLOUDFLARE_API_TOKEN และ CLOUDFLARE_ACCOUNT_ID | ลองตามลำดับ @cf/meta/llama-4-scout-17b-16e-instruct, @cf/google/gemma-4-26b-a4b-it, @cf/meta/llama-3.2-11b-vision-instruct (กำหนดเองด้วย CLOUDFLARE_MODEL) |
 
-ชื่อโมเดลยังไม่เคยทดสอบกับบริการจริง ถ้าตัวไหนขึ้น 404 ให้เปิดหน้ารายการโมเดลของบริการนั้นแล้วเปลี่ยนค่าในตัวแปรข้างบน
+ชื่อโมเดลยังไม่เคยทดสอบกับบริการจริง ระบบจะลองโมเดลถัดไปเองเมื่อได้ 404 (Cloudflare รวม 400) ท้ายหน้าผลลัพธ์จะบอกเหตุผลของ AI ที่ตอบไม่ได้ ถ้ากำหนด GEMINI_MODEL หรือ CLOUDFLARE_MODEL ระบบจะใช้ชื่อนั้นชื่อเดียว
+
+ถ้าใช้ Cloudflare รุ่น llama-3.2-11b-vision ครั้งแรกอาจต้องยอมรับสัญญาอนุญาตของ Meta ก่อน
 
 ### วิธีได้คีย์
 - Gemini: เข้า https://aistudio.google.com แล้วสร้าง API key

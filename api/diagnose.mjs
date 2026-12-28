@@ -5,6 +5,7 @@ import { createLimiter } from '../lib/limit.mjs';
 
 const allow = createLimiter(10, 60_000);
 const fail = (status, error) => Response.json({ error }, { status });
+const label = (e) => `${e.id} ${e.status}${e.detail ? `: ${e.detail}` : ''}`;
 const doFetch = (...a) => globalThis.fetch(...a);
 
 async function handle(req) {
@@ -22,17 +23,17 @@ async function handle(req) {
 
   const settled = await Promise.allSettled(providers.map(async (p) => {
     try { return parseModelText(await p.run(checked.value, doFetch)); }
-    catch (e) { throw e instanceof ProviderError ? e : new ProviderError(p.id, 'bad-output'); }
+    catch (e) { throw e instanceof ProviderError ? e : new ProviderError(p.id, 'bad-output', String(e?.message)); }
   }));
   const ok = settled.filter((s) => s.status === 'fulfilled').map((s) => s.value);
   const failed = settled.filter((s) => s.status === 'rejected').map((s) => s.reason);
 
   if (!ok.length) {
     if (failed.every((e) => e.status === 429)) return fail(429, 'โควตาฟรีเต็มแล้ว ลองใหม่ภายหลัง');
-    return fail(502, `ระบบตรวจภาพขัดข้อง (${failed.map((e) => `${e.id} ${e.status}`).join(', ')})`);
+    return fail(502, `ระบบตรวจภาพขัดข้อง (${failed.map(label).join(', ')})`);
   }
   const { merged, agreement } = combine(ok, providers.length);
-  agreement.failed = failed.map((e) => `${e.id} ${e.status}`);
+  agreement.failed = failed.map(label);
   return Response.json(finalize(merged, checked.value.crop, agreement));
 }
 
