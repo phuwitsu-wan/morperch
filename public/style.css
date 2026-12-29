@@ -25,3 +25,7 @@ article ul{padding-left:20px;margin:4px 0}
 #list{list-style:none;padding:0;text-align:left}
 #list button{display:flex;gap:14px;align-items:center;width:100%;background:none;border:0;border-bottom:1px solid var(--line);padding:12px 0;font:inherit;color:inherit;text-align:left;cursor:pointer}
 #list img{width:64px;height:64px;object-fit:cover;padding:2px}
+
+.bug { border: 1px solid #111; border-radius: 2px; padding: .7rem .9rem; margin: .4rem 0 1rem; }
+.bug p { margin: .25rem 0; }
+.bug .bugname { font-weight: 600; font-size: 1.1rem; }

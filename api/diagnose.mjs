@@ -5,7 +5,7 @@ import { createLimiter } from '../lib/limit.mjs';
 
 const allow = createLimiter(10, 60_000);
 const fail = (status, error) => Response.json({ error }, { status });
-const HINT = { 401: 'คีย์ไม่ถูกต้อง', 403: 'คีย์หรือสิทธิ์ไม่ถูกต้อง', 404: 'ไม่พบโมเดลหรือที่อยู่', 429: 'โควตาเต็ม', 503: 'ผู้ให้บริการกำลังมีผู้ใช้มาก' };
+const HINT = { 401: 'คีย์ไม่ถูกต้อง', 403: 'คีย์หรือสิทธิ์ไม่ถูกต้อง', 404: 'ไม่พบโมเดลหรือที่อยู่', 429: 'โควตาเต็ม', 503: 'ผู้ให้บริการกำลังมีผู้ใช้มาก', 402: 'ต้องเติมเครดิต' };
 const label = (e) => `${e.id} ${e.status}${HINT[e.status] ? ` (${HINT[e.status]})` : e.detail ? `: ${e.detail.slice(0, 90)}` : ''}`;
 const doFetch = (...a) => globalThis.fetch(...a);
 

@@ -49,7 +49,7 @@ async function diagnose(button, answers = '') {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || (res.status === 429 ? 'ใช้ถี่เกินไป รอหนึ่งนาทีแล้วลองใหม่' : 'ตรวจไม่ได้ ลองใหม่อีกครั้ง'));
     const record = { at: Date.now(), thumb, data };
-    if (data.is_plant) save([record, ...load()]);
+    if (data.is_plant || data.insect_only) save([record, ...load()]);
     render(record, true);
   } catch (err) {
     const msg = err instanceof TypeError ? 'ต่ออินเทอร์เน็ตไม่ได้ ลองใหม่' : err.message;
@@ -76,17 +76,42 @@ function section(parent, title, items) {
 const SURE = { high: 'ค่อนข้างมั่นใจ', medium: 'ยังไม่แน่ใจ', low: 'ไม่แน่ใจ' };
 const KIND = { disease: 'โรคพืช', pest: 'แมลงหรือสัตว์ศัตรู', nutrient: 'ธาตุอาหาร', other: 'สาเหตุอื่น', healthy: 'ดูปกติ', unknown: 'ยังไม่ทราบสาเหตุ' };
 
+const RANK = { species: 'ระดับชนิด', genus: 'ระดับสกุล', family: 'ระดับวงศ์', order: 'ระดับอันดับ' };
+const ROLE = { pest: 'ศัตรูพืช', beneficial: 'แมลงมีประโยชน์', neutral: 'ไม่เกี่ยวกับพืช', unknown: 'ยังบอกไม่ได้ว่าเป็นศัตรูหรือมีประโยชน์' };
+
+function insectBlock(r, i) {
+  r.append(el('h3', 'แมลงที่พบในภาพ'));
+  const box = el('div', '', 'bug');
+  box.append(el('p', i.name_th, 'bugname'));
+  const sci = [i.scientific, i.scientific && RANK[i.rank], i.stage].filter(Boolean).join(' · ');
+  if (sci) box.append(el('p', sci, 'note'));
+  box.append(el('p', `${ROLE[i.role]} · ${SURE[i.confidence]}`));
+  if (i.signs?.length) { const ul = el('ul'); ul.append(...i.signs.map((t) => el('li', t))); box.append(ul); }
+  if (i.role === 'beneficial') box.append(el('p', 'แมลงชนิดนี้ช่วยกินศัตรูพืช อย่าฉีดพ่นสารทำลาย', 'note'));
+  if (i.role === 'unknown' || i.confidence !== 'high') box.append(el('p', 'การระบุชนิดแมลงจากภาพถ่ายมือถือคลาดเคลื่อนได้ง่าย ถ่ายใกล้ๆ ให้เห็นปีก หนวด และขา แล้วให้เจ้าหน้าที่เกษตรช่วยยืนยันก่อนตัดสินใจกำจัด', 'note'));
+  r.append(box);
+}
+
 function render({ thumb: pic, data }, fresh) {
   const r = $('report');
   r.replaceChildren();
   $('result-photo').src = pic;
-  if (!data.is_plant) {
+  if (data.insect_only) {
+    r.append(el('h2', data.name), el('p', 'ภาพนี้เห็นเฉพาะแมลง ไม่เห็นพืช', 'sure'));
+    insectBlock(r, data.insect);
+    section(r, 'ควรทำ', data.cultural);
+    section(r, 'ชีววิธี', data.biological);
+    r.append(el('p', 'ถ้าต้องการวินิจฉัยพืช ให้ถ่ายใบหรือส่วนที่ผิดปกติเพิ่ม', 'note'), el('p', 'ผลเบื้องต้นจาก AI อาจผิดได้', 'note'));
+    const ag0 = data.agreement;
+    if (ag0?.failed?.length) r.append(el('p', `AI ที่ตอบไม่ได้: ${ag0.failed.join(', ')}`, 'note'));
+  } else if (!data.is_plant) {
     r.append(el('h2', 'ไม่เห็นพืชในภาพ'), el('p', 'ถ่ายใกล้ใบหรือส่วนที่ผิดปกติ ในที่แสงสว่าง'));
   } else {
     const ag = data.agreement;
     const vote = !ag ? '' : ag.answered > 1 ? `AI เห็นตรงกัน ${ag.agree} จาก ${ag.answered}` : 'มี AI ตอบเพียง 1 ตัว ผลอาจคลาดเคลื่อน';
     r.append(el('h2', data.name), el('p', [data.crop, KIND[data.category], SURE[data.confidence], vote].filter(Boolean).join(' · '), 'sure'));
     section(r, 'สิ่งที่เห็นในภาพ', data.observed);
+    if (data.insect) insectBlock(r, data.insect);
     section(r, 'ช่วยตอบเพิ่ม', data.questions);
     section(r, '1. จัดการแปลงก่อน', data.cultural);
     section(r, '2. ชีววิธี', data.biological);

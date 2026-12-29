@@ -1,13 +1,14 @@
 # ใบไม้หมอ
 
-เว็บแอปตรวจอาการผิดปกติของพืชจากภาพ ให้ AI สูงสุด 3 ตัวตรวจแยกกัน แล้วสรุปตามความเห็นตรงกัน
+เว็บแอปตรวจอาการผิดปกติของพืชจากภาพ ให้ AI หลายตัว (สูงสุด 4) ตรวจแยกกัน แล้วสรุปตามความเห็นตรงกัน
 
-## AI 3 ตัว (ตั้งคีย์ได้ 1–3 ตัว ตัวที่ไม่ตั้งจะถูกข้าม)
+## AI สูงสุด 4 ตัว (ตั้งคีย์ได้ 1–4 ตัว ตัวที่ไม่ตั้งจะถูกข้าม)
 | ตัวที่ | บริการ | ตัวแปรที่ต้องใส่ | โมเดลเริ่มต้น (เปลี่ยนได้) |
 |---|---|---|---|
 | 1 | Google Gemini | GEMINI_API_KEY | ลองตามลำดับ gemini-3.5-flash-lite, gemini-3.1-flash-lite, gemini-3.8-flash (กำหนดเองด้วย GEMINI_MODEL) |
 | 2 | Groq | GROQ_API_KEY | qwen/qwen3.8-27b (GROQ_MODEL) |
 | 3 | Cloudflare Workers AI | CLOUDFLARE_API_TOKEN และ CLOUDFLARE_ACCOUNT_ID | ลองตามลำดับ @cf/meta/llama-4-scout-17b-16e-instruct, @cf/google/gemma-4-26b-a4b-it, @cf/meta/llama-3.2-11b-vision-instruct (กำหนดเองด้วย CLOUDFLARE_MODEL) |
+| 4 | OpenRouter (ตัวแทน Cloudflare) | OPENROUTER_API_KEY | ถามรายการโมเดลฟรีที่รับภาพได้สดๆ แล้วลองทีละตัว สำรองด้วย openrouter/free (กำหนดเองด้วย OPENROUTER_MODEL) |
 
 ชื่อโมเดลยังไม่เคยทดสอบกับบริการจริง ระบบจะลองโมเดลถัดไปเองเมื่อได้ 404 (Cloudflare รวม 400) ท้ายหน้าผลลัพธ์จะบอกเหตุผลของ AI ที่ตอบไม่ได้ ถ้ากำหนด GEMINI_MODEL หรือ CLOUDFLARE_MODEL ระบบจะใช้ชื่อนั้นชื่อเดียว
 
@@ -16,12 +17,13 @@
 ### วิธีได้คีย์
 - Gemini: เข้า https://aistudio.google.com แล้วสร้าง API key
 - Groq: เข้า https://console.groq.com ไปที่ API Keys แล้วกด Create API Key (คัดลอกทันที จะเห็นครั้งเดียว)
+- OpenRouter (ง่ายกว่า Cloudflare): สมัครที่ https://openrouter.ai ด้วยอีเมลหรือ GitHub ไม่ต้องใส่บัตร แล้วสร้างคีย์ที่ https://openrouter.ai/settings/keys (ขึ้นต้น sk-or-) ฟรีประมาณ 20 ครั้ง/นาที และ 50 ครั้ง/วัน (เติมเครดิต 10 ดอลลาร์ครั้งเดียวจะได้ 1,000 ครั้ง/วัน)
 - Cloudflare: สมัครที่ https://dash.cloudflare.com แล้วทำตามหน้า Workers AI → REST API
   (https://developers.cloudflare.com/workers-ai/get-started/rest-api/) เพื่อรับ Account ID และสร้าง API token ที่มีสิทธิ์ Workers AI
 
-Cloudflare ใช้ 2 ค่าที่ต่างกัน ห้ามใส่สลับช่อง:
+Cloudflare ใช้ 2 ค่าที่ต่างกัน ห้ามใส่สลับช่อง (ถ้ายุ่งยาก ข้าม Cloudflare แล้วใช้ OpenRouter แทนได้ ลบตัวแปร CLOUDFLARE_* ออก):
 - CLOUDFLARE_ACCOUNT_ID คือรหัส 32 ตัว ใช้เลข 0-9 และตัวอักษร a-f เท่านั้น
-- CLOUDFLARE_API_TOKEN คือ token ยาวกว่าและมีตัวอักษรอื่นปน
+- CLOUDFLARE_API_TOKEN คือ API Token ขึ้นต้น cfut_ หรือ cfat_ สร้างที่ Workers AI → Use REST API → Create a Workers AI API Token ค่าที่ขึ้นต้น cfk_ คือ Global API Key ใช้ไม่ได้ (ได้ 401) และควรกดสร้างใหม่ (Roll) ถ้าเคยแสดงให้ใครเห็น
 ถ้าค่า Account ID ผิดรูปแบบ แอปจะไม่เรียก Cloudflare และบอกในท้ายหน้าผลลัพธ์
 
 ## วิธีสรุปผล
@@ -53,3 +55,7 @@ Cloudflare ใช้ 2 ค่าที่ต่างกัน ห้ามใ�
 
 ## ทดสอบ (ต้องมี Node 20 ขึ้นไป)
     npm test
+
+
+## การระบุแมลง
+ถ้าภาพมีแมลง AI จะระบุชื่อไทยและชื่อวิทยาศาสตร์ ระดับ (ชนิด/สกุล/วงศ์/อันดับ) ระยะ และบทบาท (ศัตรูพืช/มีประโยชน์) ตรงกันอย่างน้อย 2 ตัวจึงถือว่ามั่นใจ ถ้าชนิดไม่ตรงแต่สกุลตรง จะแสดงเป็นระดับสกุล ถ้าบอกว่าเป็นแมลงมีประโยชน์จะเตือนไม่ให้ฉีดพ่น ส่วนสารเคมีไม่แสดงสำหรับแมลง เพราะรายการที่ยืนยันกับเอกสารกรมวิชาการเกษตรมีเฉพาะโรคพืช ข้อจำกัด: การระบุชนิดแมลงจากภาพถ่ายมือถือไม่แม่นเท่าผู้เชี่ยวชาญ ยังไม่เคยวัดความแม่นยำ

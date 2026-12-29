@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { combine } from '../lib/consensus.mjs';
 import { finalize } from '../lib/core.mjs';
 import mod from '../api/diagnose.mjs';
+import { _resetOpenrouterCache } from '../lib/providers.mjs';
 
 const A = { is_plant: true, crop: 'พริก', name: 'โรคแอนแทรคโนส', category: 'disease', confidence: 'high',
   problem_key: 'chili-anthracnose', observed: ['แผลยุบบนผล'], questions: [], cultural: ['เก็บผลเสียออกจากแปลง'], biological: [] };
@@ -57,9 +58,10 @@ const post = (body, ip = `10.0.0.${++ipn}`) => new Request('http://x/api/diagnos
 const geminiReply = (o) => Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(o) }] } }] });
 const chatReply = (o) => Response.json({ choices: [{ message: { content: '<think>…</think>```json\n' + JSON.stringify(o) + '\n```' } }] });
 const ACCT = 'ab'.repeat(16);
-const ENV = ['GEMINI_API_KEY', 'GROQ_API_KEY', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'];
+const ENV = ['GEMINI_API_KEY', 'GROQ_API_KEY', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'OPENROUTER_API_KEY', 'OPENROUTER_MODEL'];
 
 function setup(env, route) {
+  _resetOpenrouterCache();
   for (const k of ENV) delete process.env[k];
   Object.assign(process.env, env);
   const seen = [];
@@ -173,4 +175,90 @@ test('API: Gemini 503 (คนใช้มาก) ข้ามไปโมเด�
   const j = await (await mod.fetch(post({ image: img }))).json();
   assert.equal(j.agreement.answered, 1);
   assert.deepEqual(seen.map((s) => s.url.match(/models\/([^:]+):/)[1]), ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']);
+});
+
+test('API: ค่า cfk_ (Global API Key) ถูกจับได้ทันที ไม่เรียก Cloudflare', async () => {
+  const tok = 'cfk_' + 'ab'.repeat(18);
+  const seen = setup({ GROQ_API_KEY: 'q', CLOUDFLARE_API_TOKEN: tok, CLOUDFLARE_ACCOUNT_ID: ACCT }, () => chatReply(A));
+  const j = await (await mod.fetch(post({ image: img }))).json();
+  assert.equal(seen.some((s) => s.url.includes('cloudflare')), false);
+  assert.match(j.agreement.failed[0], /Global API Key/);
+  assert.equal(JSON.stringify(j).includes(tok), false);
+});
+
+const ORM = { data: [
+  { id: 'a/text-only:free', architecture: { input_modalities: ['text'] }, pricing: { prompt: '0', completion: '0' }, context_length: 9e6 },
+  { id: 'b/paid-vision', architecture: { input_modalities: ['text', 'image'] }, pricing: { prompt: '0.1', completion: '0.1' } },
+  { id: 'c/vis-small:free', architecture: { input_modalities: ['text', 'image'] }, pricing: { prompt: '0', completion: '0' }, context_length: 8000 },
+  { id: 'd/vis-big:free', architecture: { input_modalities: ['text', 'image'] }, pricing: { prompt: '0', completion: '0' }, context_length: 128000 }] };
+
+test('API: OpenRouter เลือกเฉพาะโมเดลฟรีที่รับภาพ และลองตัวถัดไปเมื่อโควตาเต็ม', async () => {
+  const seen = setup({ OPENROUTER_API_KEY: 'sk-or-v1-abcdefgh' }, (u) => {
+    if (u.includes('/models')) return Response.json(ORM);
+    return JSON.parse(seen.at(-1).init.body).model === 'd/vis-big:free' ? new Response('limit', { status: 429 }) : chatReply(A);
+  });
+  const j = await (await mod.fetch(post({ image: img }))).json();
+  assert.equal(j.agreement.answered, 1);
+  const models = seen.filter((s) => s.url.includes('chat/completions')).map((s) => JSON.parse(s.init.body).model);
+  assert.deepEqual(models, ['d/vis-big:free', 'c/vis-small:free']);
+});
+
+test('API: OpenRouter ดึงรายการโมเดลไม่ได้ ใช้ openrouter/free แทน', async () => {
+  const seen = setup({ OPENROUTER_API_KEY: 'sk-or-v1-abcdefgh' }, (u) => (u.includes('/models') ? new Response('x', { status: 500 }) : chatReply(A)));
+  await mod.fetch(post({ image: img }));
+  assert.equal(JSON.parse(seen.at(-1).init.body).model, 'openrouter/free');
+});
+
+// ---- แมลง ----
+const I = (o = {}) => ({ name_th: 'ด้วงเต่าลาย', scientific: 'Coccinella transversalis', rank: 'species', stage: 'ตัวเต็มวัย', role: 'beneficial', confidence: 'high', signs: ['ปีกแข็งสีส้มมีจุดดำ'], ...o });
+const ins = (extra = {}, o = {}) => ({ ...A, is_plant: true, category: 'pest', problem_key: null, insect: I(o), ...extra });
+const runI = (raws, n = raws.length) => { const { merged, agreement } = combine(raws, n); return finalize(merged, '', agreement); };
+
+test('แมลง: ตรงกัน 2 ตัวระดับชนิด และเป็นแมลงมีประโยชน์', () => {
+  const r = runI([ins(), ins({}, { signs: ['มีจุดดำ 7 จุด'] }), { ...A, insect: null }]);
+  assert.equal(r.insect.scientific, 'Coccinella transversalis');
+  assert.equal(r.insect.role, 'beneficial');
+  assert.equal(r.insect.confidence, 'high');
+  assert.equal(r.insect.signs.length, 2);
+  assert.equal(r.chemical, null);
+});
+
+test('แมลง: ชนิดไม่ตรงแต่สกุลเดียวกัน ลดเหลือระดับสกุล', () => {
+  const r = runI([ins({}, { scientific: 'Coccinella transversalis' }), ins({}, { scientific: 'Coccinella septempunctata' })]);
+  assert.equal(r.insect.rank, 'genus');
+  assert.equal(r.insect.scientific, 'Coccinella');
+  assert.notEqual(r.insect.confidence, 'high');
+});
+
+test('แมลง: เห็นต่างกันหมด ไม่มั่นใจและบทบาทไม่ทราบ', () => {
+  const r = runI([ins({}, { scientific: 'Aphis gossypii', role: 'pest' }), ins({}, { scientific: 'Nilaparvata lugens', role: 'beneficial' })]);
+  assert.equal(r.insect.confidence, 'low');
+  assert.equal(r.insect.role, 'unknown');
+});
+
+test('แมลง: ตัวเดียวตอบ ไม่เกินปานกลาง; ไม่แสดงถ้าส่วนน้อยเห็น', () => {
+  assert.equal(runI([ins()], 3).insect.confidence, 'medium');
+  assert.equal(runI([ins(), { ...A, insect: null }, { ...A, insect: null }]).insect, null);
+});
+
+test('แมลง: ภาพมีแต่แมลง ไม่ถือว่า "ไม่เห็นพืช" และไม่มีสารเคมี', () => {
+  const only = (o) => ({ is_plant: false, insect: I(o), cultural: ['ปล่อยไว้ในแปลง'], biological: [] });
+  const r = runI([only(), only()]);
+  assert.equal(r.is_plant, false);
+  assert.equal(r.insect_only, true);
+  assert.equal(r.insect.name_th, 'ด้วงเต่าลาย');
+  assert.equal(r.chemical, null);
+});
+
+test('แมลง: ข้อความชนิดสารเคมีใน signs ถูกตัดออก', () => {
+  const r = runI([ins({}, { signs: ['ฉีดไซเปอร์เมทริน 20 มล.', 'หนวดยาว'] })]);
+  assert.deepEqual(r.insect.signs, ['หนวดยาว']);
+});
+
+test('API: ภาพแมลงอย่างเดียวผ่านทั้งระบบ', async () => {
+  const bug = { is_plant: false, insect: I({ role: 'pest', name_th: 'เพลี้ยไฟ', scientific: 'Thrips palmi' }), cultural: [], biological: ['ใช้ตัวห้ำ'] };
+  setup({ GROQ_API_KEY: 'q' }, () => chatReply(bug));
+  const j = await (await mod.fetch(post({ image: img }))).json();
+  assert.equal(j.insect_only, true);
+  assert.equal(j.insect.scientific, 'Thrips palmi');
 });
